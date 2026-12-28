@@ -111,7 +111,7 @@ describe("built Cloudflare Pages security headers", () => {
   it("covers every external origin in src, shared, HTML and Vite config, with explicit exceptions", () => {
     // Navigational links are not subresource loads and need no CSP source permission.
     const links = {
-      "src/content/contributors.ts": ["https://www.linkedin.com"],
+      "src/content/contributors.ts": ["https://www.linkedin.com", "https://quan-ho.pages.dev"],
       "src/content/pages/schema.ts": ["https://policies.google.com", "https://react.dev", "https://vite.dev", "https://www.typescriptlang.org", "https://gsap.com", "https://lenis.darkroom.engineering", "https://webllm.mlc.ai", "https://groq.com", "https://developers.cloudflare.com", "https://openrouter.ai", "https://mistral.ai"],
       "src/components/Checker.tsx": ["https://aistudio.google.com"],
       // DOCX XML namespace identifiers, never fetched by the browser.
@@ -129,7 +129,7 @@ describe("built Cloudflare Pages security headers", () => {
       for (const [origin] of read(file).matchAll(/https?:\/\/(?:[a-z\d-]+\.)+[a-z\d-]+(?::\d+)?/gi)) {
         if (links[file]?.includes(origin)) continue;
         // Canonical/social metadata points at our own origin; schema.org is JSON-LD vocabulary.
-        if ((file === "index.html" || file.startsWith("public/")) && ["https://bandexe.pages.dev", "https://schema.org", "https://ielts.org"].includes(origin)) continue;
+        if ((file === "index.html" || file.startsWith("public/")) && ["https://bandexe.pages.dev", "https://schema.org", "https://ielts.org", "https://quan-ho.pages.dev"].includes(origin)) continue;
         if (file === "vite.config.ts" && origin === "https://bandexe.pages.dev") continue;
         expect(sources.some((source) => source.startsWith("https://") && new URL(source.replace("*.", "wildcard.")).origin === origin), `${file}: ${origin}`).toBe(true);
       }
