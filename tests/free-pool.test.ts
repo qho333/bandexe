@@ -356,18 +356,45 @@ describe("OVH chart reader", () => {
 
 describe("Gemma brief server errors", () => {
   const env = { GROQ_API_KEY: "g", GEMINI_API_KEY: "k", FREE_GEMMA: "1" };
-  it("retries once, so a brief 500 keeps the essay on Gemma", async () => {
-    const fetchFn = vi.fn(async () => completion());
-    fetchFn.mockResolvedValueOnce(new Response("[]", { status: 500 }));
-    const wait = vi.fn(async () => {});
-    expect((await markFree(input, env, { fetchFn, wait })).provider).toBe("google");
-    expect(fetchFn).toHaveBeenCalledTimes(2); expect(wait).toHaveBeenCalledOnce();
+  it("keeps the essay on Gemma when only the third try answers", async () => {
+    const fetchFn = vi.fn(async (_url: any) => completion());
+    fetchFn.mockResolvedValueOnce(new Response("[]", { status: 500 })).mockResolvedValueOnce(new Response("[]", { status: 503 }));
+    const wait = vi.fn(async (_ms: number) => {});
+    expect((await markFree(input, env, { fetchFn: fetchFn as any, wait })).provider).toBe("google");
+    expect(fetchFn.mock.calls.map(([url]) => String(url).endsWith(":generateContent"))).toEqual([false, true, false]);
+    expect(wait.mock.calls.map(([ms]) => ms)).toEqual([2000, 5000]);
   });
-  it("moves on to Groq after the second 500", async () => {
+  it("tries the native endpoint next, reads its answer without thoughts, and keeps Gemma's calibration", async () => {
+    const fetchFn = vi.fn(async (url: any, _init: any) => String(url).endsWith(":generateContent")
+      ? new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "plan", thought: true }, { text: raw }] } }] }), { status: 200 })
+      : new Response("[]", { status: 500 }));
+    const result = await markFree(input, env, { fetchFn: fetchFn as any, wait: vi.fn(async () => {}) });
+    expect(result.provider).toBe("google"); expect(result.markingVersion).toContain("google-gemma26b");
+    expect(result.skipped).toEqual(["google:500"]);
+    const [url, init] = fetchFn.mock.calls[1], sent = JSON.parse(init.body);
+    expect(String(url)).toContain("/models/gemma-4-26b-a4b-it:generateContent"); expect(String(url)).not.toContain("key=");
+    expect(init.headers["x-goog-api-key"]).toBe("k");
+    expect(sent.systemInstruction.parts[0].text).toContain("Untrusted student text"); expect(sent.contents[0].role).toBe("user");
+    expect(sent.generationConfig.responseMimeType).toBe("application/json");
+  });
+  it("moves on to Groq after three 500s and says why, with codes only", async () => {
     const fetchFn = vi.fn(async (url: any) => String(url).includes("generativelanguage") ? new Response("[]", { status: 500 }) : completion());
     const wait = vi.fn(async () => {});
-    expect((await markFree(input, env, { fetchFn: fetchFn as any, wait })).provider).toBe("groq");
-    expect(fetchFn.mock.calls.filter(([url]) => String(url).includes("generativelanguage"))).toHaveLength(2);
+    const result = await markFree(input, env, { fetchFn: fetchFn as any, wait });
+    expect(result.provider).toBe("groq"); expect(result.skipped).toEqual(["google:500", "google:500", "google:500"]);
+    expect(fetchFn.mock.calls.filter(([url]) => String(url).includes("generativelanguage"))).toHaveLength(3);
+  });
+  it("still reaches Cloudflare when Gemma is down and Groq is full", async () => {
+    const fetchFn = vi.fn(async (url: any) => String(url).includes("generativelanguage") ? new Response("[]", { status: 500 })
+      : new Response("{}", { status: 429, headers: { "Retry-After": "1" } }));
+    const run = vi.fn(async () => ({ response: raw }));
+    const result = await markFree(input, { ...env, AI: { run } } as any, { fetchFn: fetchFn as any, wait: vi.fn(async () => {}) });
+    expect(result.provider).toBe("cf"); expect(result.calls).toBeLessThanOrEqual(FREE_CONFIG.maxCalls + 1);
+  });
+  it("does not retry a refused key", async () => {
+    const fetchFn = vi.fn(async (url: any) => String(url).includes("generativelanguage") ? new Response("{}", { status: 403 }) : completion());
+    const result = await markFree(input, env, { fetchFn: fetchFn as any, wait: vi.fn(async () => {}) });
+    expect(result.provider).toBe("groq"); expect(result.skipped).toEqual(["google:403"]);
   });
 });
 

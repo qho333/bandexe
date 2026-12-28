@@ -54,6 +54,16 @@ export const scrubContacts = (text) => text.replace(CONTACT, "[contact removed]"
 const scrubMessage = (m) => ({ ...m, content: typeof m.content === "string" ? scrubContacts(m.content)
   : Array.isArray(m.content) ? m.content.map((part) => (part.type === "text" ? { ...part, text: scrubContacts(part.text) } : part)) : m.content });
 
+// Gemma's native endpoint: a second route to the same model, used when the OpenAI-compatible one returns a server error.
+const nativeGemma = (messages, maxOutputTokens, json) => ({
+  ...(messages[0]?.role === "system" ? { systemInstruction: { parts: [{ text: messages[0].content }] } } : {}),
+  contents: messages.filter((m) => m.role !== "system").map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
+  generationConfig: { temperature: 0, maxOutputTokens, ...(json ? { responseMimeType: "application/json" } : {}) },
+});
+const nativeText = (data) => (data?.candidates?.[0]?.content?.parts || []).filter((part) => !part.thought).map((part) => part.text || "").join("");
+// Why a provider was passed over: name and status code only, never writing, keys or upstream text.
+const skip = (budget, provider, status) => { (budget.skipped ??= []).push(`${provider}:${status}`); };
+
 export async function freeCompletion(rawMessages, env, { fetchFn = fetch, wait = sleep, budget = { calls: 0 }, json = false,
   provider: onlyProvider, model: onlyModel, maxTokens, full = false, systemFor, prefer } = {}) {
   const messages = rawMessages.map(scrubMessage);
@@ -72,7 +82,10 @@ export async function freeCompletion(rawMessages, env, { fetchFn = fetch, wait =
   const queue = env.MISTRAL_API_KEY ? mistralQueue(fetchFn, env.MISTRAL_API_KEY) : null;
   budget.queuedMs ??= 0;
   budget.retried ??= [];
+  budget.googleErrors ??= 0;
   budget.startedAt ??= Date.now();
+  // Gemma's third try is an extra call, so Cloudflare stays reachable when Gemma is down and Groq is full.
+  const maxCalls = () => FREE_CONFIG.maxCalls + (budget.googleErrors > 1 ? 1 : 0);
   let capacity = false, failure = false, queuedOut = false;
   budget.providerIndex ??= 0;
   budget.modelIndex ??= 0;
@@ -84,14 +97,14 @@ export async function freeCompletion(rawMessages, env, { fetchFn = fetch, wait =
     if (pass === 1) {
       const waitMs = budget.groqWait;
       budget.groqWait = undefined;
-      if (provider !== "groq" || !(waitMs >= 0 && waitMs <= FREE_CONFIG.groqWaitMs) || budget.calls >= FREE_CONFIG.maxCalls - 1
+      if (provider !== "groq" || !(waitMs >= 0 && waitMs <= FREE_CONFIG.groqWaitMs) || budget.calls >= maxCalls() - 1
         || Date.now() - budget.startedAt + waitMs + FREE_CONFIG.callTimeoutMs > FREE_CONFIG.requestTimeoutMs) break;
       await wait(waitMs + 250);
       budget.queuedMs += waitMs + 250;
       budget.providerIndex = index; budget.modelIndex = 0;
     }
     // The retry pass always leaves one call for the next provider.
-    for (let i = index === budget.providerIndex ? budget.modelIndex : 0; i < models.length && budget.calls < FREE_CONFIG.maxCalls - pass; i++) {
+    for (let i = index === budget.providerIndex ? budget.modelIndex : 0; i < models.length && budget.calls < maxCalls() - pass; i++) {
       const model = models[i];
       // A model calibrated with extra marking guidance must always be sent that guidance.
       const system = systemFor?.(provider, model);
@@ -106,7 +119,8 @@ export async function freeCompletion(rawMessages, env, { fetchFn = fetch, wait =
         if (!release) { queuedOut = true; break; } // Queue capacity/wait expired: preserve calls for fallback.
       }
       // Gemma always thinks first (no off switch): chart tasks take up to about 60 s, so it gets a longer call.
-      const timeout = Math.min(provider === "google" || provider === "ovh" ? FREE_CONFIG.googleCallTimeoutMs : FREE_CONFIG.callTimeoutMs, FREE_CONFIG.requestTimeoutMs - (Date.now() - budget.startedAt));
+      const timeout = Math.min(provider === "google" || provider === "ovh" ? FREE_CONFIG.googleCallTimeoutMs : FREE_CONFIG.callTimeoutMs, FREE_CONFIG.requestTimeoutMs - (Date.now() - budget.startedAt)
+        - (provider === "google" && budget.googleErrors ? FREE_CONFIG.callTimeoutMs : 0)); // a Gemma retry leaves time for the next provider
       if (timeout <= 0) { release?.(); failure = true; break pool; }
       budget.providerIndex = index;
       budget.modelIndex = i + 1;
@@ -120,7 +134,16 @@ export async function freeCompletion(rawMessages, env, { fetchFn = fetch, wait =
             google: ["https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", env.GEMINI_API_KEY],
             ovh: [OVH_URL],
             router: ["https://openrouter.ai/api/v1/chat/completions", env.OPENROUTER_API_KEY] }[provider];
+          const native = provider === "google" && budget.googleErrors % 2 === 1;
           const { res, data: parsed } = await timedCall(async (signal) => {
+            if (native) {
+              const res = await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+                method: "POST", headers: { "x-goog-api-key": env.GEMINI_API_KEY, "Content-Type": "application/json" },
+                body: JSON.stringify(nativeGemma(sent, Math.max(8000, maxTokens ?? 0), json)), signal,
+              });
+              const data = res.ok ? await res.json() : null;
+              return { res, data: data && { choices: [{ message: { content: nativeText(data) } }], usage: { completion_tokens: data.usageMetadata?.candidatesTokenCount } } };
+            }
             const res = await fetchFn(endpoint[0], {
               method: "POST", headers: { ...(endpoint[1] ? { Authorization: `Bearer ${endpoint[1]}` } : {}), "Content-Type": "application/json" },
               // gpt-oss on Groq: default reasoning often spends the token budget and fails strict JSON validation;
@@ -132,6 +155,7 @@ export async function freeCompletion(rawMessages, env, { fetchFn = fetch, wait =
             });
             return { res, data: res.ok ? await res.json() : null };
           }, timeout);
+          if (!res.ok) skip(budget, provider, res.status);
           const header = res.headers.get("Retry-After");
           // Google sends no Retry-After header; its 429 body says "Please retry in 25.98s" (per-minute cap).
           const googleRetry = provider === "google" && res.status === 429 && !header
@@ -145,16 +169,19 @@ export async function freeCompletion(rawMessages, env, { fetchFn = fetch, wait =
             budget.groqWait = Math.min(budget.groqWait ?? Infinity, retryMs);
           if (provider !== "groq" && res.status === 429 && retryMs >= 0 && budget.queuedMs + delay <= FREE_CONFIG.queueMs
             && Date.now() - budget.startedAt + delay < FREE_CONFIG.requestTimeoutMs
-            && !budget.retried.includes(provider) && budget.calls < FREE_CONFIG.maxCalls) {
+            && !budget.retried.includes(provider) && budget.calls < maxCalls()) {
             budget.retried.push(provider); budget.queuedMs += delay;
             // Do not occupy an in-flight Mistral slot during backoff.
             release?.(); release = null;
             await wait(delay); i--; continue;
           }
-          // Gemma's free tier returns brief instant 500s; it is the most accurate marker, so try it once more before moving on.
-          if (provider === "google" && res.status >= 500 && !budget.retried.includes("google-5xx") && budget.calls < FREE_CONFIG.maxCalls) {
-            budget.retried.push("google-5xx");
-            await wait(2000); i--; continue;
+          // Gemma's free tier returns brief instant 500s; it is the most accurate marker, so try twice more before moving on:
+          // first through the native endpoint, then the usual one again after a longer pause.
+          if (provider === "google" && res.status >= 500 && budget.googleErrors < 2 && budget.calls < maxCalls() - 1
+            && Date.now() - budget.startedAt < FREE_CONFIG.requestTimeoutMs - 2 * FREE_CONFIG.callTimeoutMs) {
+            const pause = budget.googleErrors ? 5000 : 2000;
+            budget.googleErrors++;
+            await wait(pause); i--; continue;
           }
           if ([402, 429].includes(res.status)) capacity = true;
           else if (!res.ok) failure = true;
@@ -163,7 +190,7 @@ export async function freeCompletion(rawMessages, env, { fetchFn = fetch, wait =
           if ([401, 402, 403].includes(res.status) || (res.status === 429 && provider !== "groq")) break;
           // Groq rejects a reply that misses one strict-schema field (400 json_validate_failed). The review step
           // tolerates missing sections, so retry that model once in plain JSON mode instead of failing over.
-          if (provider === "groq" && json && res.status === 400 && !budget.loose?.includes(model) && budget.calls < FREE_CONFIG.maxCalls
+          if (provider === "groq" && json && res.status === 400 && !budget.loose?.includes(model) && budget.calls < maxCalls()
             && /json_validate_failed|does not match the expected schema|Failed to (?:validate|generate) JSON/i.test(await res.text().catch(() => ""))) {
             (budget.loose ??= []).push(model); i--; continue;
           }
@@ -182,7 +209,9 @@ export async function freeCompletion(rawMessages, env, { fetchFn = fetch, wait =
           return { text: text.trim(), model, provider, budget };
         }
         failure = true;
+        skip(budget, provider, "empty");
       } catch (error) {
+        skip(budget, provider, error?.message === "provider_timeout" ? "timeout" : "failed");
         if (provider === "cf" && workersCapacity(error)) capacity = true;
         else failure = true;
         /* Never log upstream content or credentials. */
@@ -319,6 +348,7 @@ export async function markFree(input, env, options = {}) {
     provider: answer.provider, model: answer.model,
     ...(budget.outputTokens !== undefined ? { outputTokens: budget.outputTokens } : {}),
     reportMode: input.reportMode === "full" ? "full" : "compact", checker: "free", feedbackLanguage: input.feedbackLanguage || "en", calls: budget.calls,
+    ...(budget.skipped ? { skipped: budget.skipped } : {}),
     ...(reference.automatic ? { chartNotice: CHART_NOTE, chartDescription: markingInput.chartDescription } : {}),
     note: withheld.length ? "Some criteria could not be confirmed and are withheld." : capped ? "This answer is well under the word minimum, so the overall estimate is capped." : "" };
 }

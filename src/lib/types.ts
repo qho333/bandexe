@@ -46,6 +46,7 @@ export interface MarkResult {
   provider?: string;
   model?: string;
   cached?: boolean;
+  skipped?: string[];
   calls?: number;
   checker?: import("./checker").Checker;
   engine?: import("./engines").Engine; // on-device results only
