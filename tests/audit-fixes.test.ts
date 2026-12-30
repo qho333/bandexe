@@ -112,13 +112,14 @@ describe("storage failures and bounded metrics", () => {
     for (let i = 0; i < 40; i++) await vi.advanceTimersByTimeAsync(100);
     expect((await pending).status).toBe(503); expect(run).not.toHaveBeenCalled();
   });
-  it("signed-in reservation failures also refuse upstream work", async () => {
+  it("signed-in checks need no reservation, but a session that cannot be checked refuses upstream work", async () => {
     const uid = await userId(salt, "signed-in"); await upsertUser(db, uid, "2026-10-30");
     const cookie = "bx_session=" + await signSession(uid, salt);
     const prepare = db.prepare;
-    const settings = { ...env, GOOGLE_CLIENT_ID: "fixture", DB: { ...db, prepare(sql: string) { if (sql.includes("daily_allowance")) throw new Error("quota outage"); return prepare(sql); } } };
-    expect((await call("mark", input, { Cookie: cookie }, "POST", settings)).status).toBe(503);
+    const failing = (table: string) => ({ ...env, GOOGLE_CLIENT_ID: "fixture", DB: { ...db, prepare(sql: string) { if (sql.includes(table)) throw new Error("outage"); return prepare(sql); } } });
+    expect((await call("mark", input, { Cookie: cookie }, "POST", failing("FROM users"))).status).toBe(503);
     expect(run).not.toHaveBeenCalled();
+    expect((await call("mark", input, { Cookie: cookie }, "POST", failing("daily_allowance"))).status).toBe(200);
   });
   it("caps visits at 20 and combined first/student impact at three per /64/day, including actual D1 writes", async () => {
     for (let i = 0; i < 50; i++) {

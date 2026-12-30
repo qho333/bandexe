@@ -2,7 +2,7 @@ import type { MarkInput, HelperInput } from "./index.js";
 import type { MarkResult } from "../src/lib/types";
 export interface FreeEnv { TESTER_TOKEN?: string; GEMINI_API_KEY?: string; FREE_GEMMA?: string; FREE_OVH?: string; MISTRAL_API_KEY?: string; GROQ_API_KEY?: string; OPENROUTER_API_KEY?: string; AI?: { run(model: string, input: unknown): Promise<unknown> } }
 export function isTester(request: Request, env: FreeEnv): Promise<boolean>;
-export const FREE_CONFIG: { mistralModels: string[]; groqModels: string[]; groqEssayModels: string[]; models: string[]; routerModels: string[]; checksPerDay: number; helpersPerDay: number; accountChecksPerDay: number; accountHelpersPerDay: number; maxCalls: number; queueMs: number; callTimeoutMs: number; requestTimeoutMs: number; visionModel: string; groqVisionModel: string };
+export const FREE_CONFIG: { mistralModels: string[]; groqModels: string[]; groqEssayModels: string[]; models: string[]; routerModels: string[]; checksPerDay: number; helpersPerDay: number; maxCalls: number; queueMs: number; callTimeoutMs: number; requestTimeoutMs: number; visionModel: string; groqVisionModel: string };
 export const POOL_MESSAGE: string;
 interface Options { maxTokens?: number; fetchFn?: typeof fetch; wait?: (ms: number) => Promise<void>; budget?: { calls: number; queuedMs?: number; retried?: string[]; providerIndex?: number; modelIndex?: number; startedAt?: number }; json?: boolean; full?: boolean; raw?: boolean; provider?: "mistral" | "groq" | "google" | "ovh" | "router" | "cf"; model?: string; lean?: boolean; systemAddendum?: string; prefer?: string }
 export function scrubContacts(text: string): string;

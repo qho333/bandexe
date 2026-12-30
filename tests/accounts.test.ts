@@ -124,7 +124,7 @@ describe("pseudonymous sessions and accounts", () => {
     const cookie = response.headers.get("Set-Cookie")!;
     for (const flag of ["HttpOnly", "Secure", "SameSite=Lax", "Path=/api", "Max-Age=2592000"]) expect(cookie).toContain(flag);
     const me = await call("auth/me", "GET", undefined, cookie.split(";")[0]);
-    expect(await me.json()).toEqual({ signedIn: true, limit: 10, remainingToday: 10 });
+    expect(await me.json()).toEqual({ signedIn: true, limit: null, remainingToday: null });
     await call("auth/google", "POST", { credential: await token() });
     expect(db.rows("SELECT * FROM users")).toHaveLength(1);
     const stored = JSON.stringify(db.records);
@@ -152,8 +152,6 @@ describe("pseudonymous sessions and accounts", () => {
     expect(response.status).toBe(200); expect(response.headers.get("Set-Cookie")).toContain("Max-Age=0");
     expect(db.rows("SELECT uid FROM users")).toEqual([{ uid: b.uid }]);
     expect(db.rows("SELECT uid FROM history")).toEqual([{ uid: b.uid }]);
-    // Deleting and signing in again must not reset today's allowance.
-    expect(db.rows("SELECT key FROM daily_allowance").some((r) => String(r.key).endsWith(a.uid))).toBe(true);
     expect((await call("history", "GET", undefined, a.cookie)).status).toBe(401);
     expect((await call("history", "POST", summary(), a.cookie)).status).toBe(401);
     expect((await (await call("auth/me", "GET", undefined, a.cookie)).json()).signedIn).toBe(false);
@@ -161,24 +159,24 @@ describe("pseudonymous sessions and accounts", () => {
 });
 
 describe("account allowances and request cloning", () => {
-  it("admits 10 checks per account across IPs and 5 per guest IP", async () => {
+  it("never limits or counts account checks, and admits 5 per guest IP", async () => {
     const a = await account();
-    for (let i = 0; i < 11; i++) {
+    for (let i = 0; i < 30; i++) {
       const response = await call("mark", "POST", markBody, a.cookie, { "CF-Connecting-IP": `192.0.2.${i}` });
-      expect(response.status).toBe(i < 10 ? 200 : 429);
-      if (i < 10) expect(await response.json()).toMatchObject({ dailyLimit: 10, remainingToday: 9 - i });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ dailyLimit: null, remainingToday: null });
     }
+    expect(db.rows("SELECT * FROM daily_allowance")).toEqual([]);
     for (let i = 0; i < 6; i++) expect((await call("mark", "POST", markBody)).status).toBe(i < 5 ? 200 : 429);
-    expect(db.rows("SELECT n FROM daily_allowance WHERE key = ?", "mark:acct:" + a.uid)).toEqual([{ n: 10 }]);
   });
-  it("uses 60 vs 40 helpers, sharing that allowance with model answers and report detail", async () => {
+  it("never limits account helpers, and gives guests 40 shared with model answers and report detail", async () => {
     const a = await account();
-    for (const [cookie, limit] of [[a.cookie, 60], [undefined, 40]] as const) {
-      for (let i = 0; i <= limit; i++) {
+    for (const [cookie, limit] of [[a.cookie, null], [undefined, 40]] as const) {
+      for (let i = 0; i <= (limit ?? 70); i++) {
         const path = i % 3 === 0 ? "helper" : i % 3 === 1 ? "model-answer" : "report-detail";
         const response = await call(path, "POST", path === "helper" ? { role: "coach", message: "Timing?" } : markBody, cookie);
-        expect(response.status).toBe(i < limit ? 200 : 429);
-        if (i < limit) expect((await response.json()).dailyLimit).toBe(limit);
+        expect(response.status).toBe(limit === null || i < limit ? 200 : 429);
+        if (limit === null || i < limit) expect((await response.json()).dailyLimit).toBe(limit);
       }
     }
   });
@@ -190,10 +188,10 @@ describe("account allowances and request cloning", () => {
     for (let i = 0; i < 2; i++) {
       const response = await call("mark", "POST", markBody, a.cookie, headers, settings);
       expect(response.status).toBe(200);
-      expect(await response.json()).toMatchObject({ dailyLimit: 10, remainingToday: 9 });
+      expect(await response.json()).toMatchObject({ dailyLimit: null, remainingToday: null });
     }
     expect(run).toHaveBeenCalledOnce();
-    expect(db.rows("SELECT key, n FROM daily_allowance")).toEqual([{ key: "mark:acct:" + a.uid, n: 1 }]);
+    expect(db.rows("SELECT key, n FROM daily_allowance")).toEqual([]);
     expect((await call("mark", "POST", markBody, b.cookie, headers, settings)).status).toBe(200);
     expect(run).toHaveBeenCalledTimes(2);
     expect((await call("mark", "POST", markBody, a.cookie, { ...headers, "X-Requested-With": "" }, settings)).status).toBe(403);

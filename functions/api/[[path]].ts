@@ -48,20 +48,20 @@ async function readJson(request: Request, maxBytes = DEFAULT_BODY_BYTES): Promis
 }
 
 // Allowance keys store a salted daily digest, never an IP or essay. Reports use cache: keys.
-const dailyLimit = (uid: string | null, helper = false) => helper
-  ? uid ? FREE_CONFIG.accountHelpersPerDay : FREE_CONFIG.helpersPerDay
-  : uid ? FREE_CONFIG.accountChecksPerDay : FREE_CONFIG.checksPerDay;
+// Signed-in accounts have no daily limit (null); only the free providers' own quotas apply to them.
+const dailyLimit = (uid: string | null, helper = false) => uid ? null : helper ? FREE_CONFIG.helpersPerDay : FREE_CONFIG.checksPerDay;
 // A school or phone network shares one address, so a connection gets this many browsers' worth of guest checks.
 const CONNECTION_SHARE = 4;
 async function allowance(request: Request, env: Context["env"], helper = false, reserve = false, uid: string | null = null) {
   const limit = dailyLimit(uid, helper);
+  if (limit === null) return { used: 0, admitted: true, limit, remaining: null };
   const ip = clientAddress(request.headers.get("CF-Connecting-IP"));
-  if (!env.DB || !env.QUOTA_SALT || (!uid && !ip)) return null;
+  if (!env.DB || !env.QUOTA_SALT || !ip) return null;
   const day = new Date().toISOString().slice(0, 10), kind = helper ? "helper" : "mark";
-  const browser = uid ? null : request.headers.get("X-Browser");
+  const browser = request.headers.get("X-Browser");
   // Older pages send no browser ID: they keep the plain per-connection allowance.
   if (!browser || !/^[a-f0-9-]{36}$/.test(browser)) {
-    const key = `${kind}:${uid ? `acct:${uid}` : await digest(`${env.QUOTA_SALT}|${ip}|${day}`)}`;
+    const key = `${kind}:${await digest(`${env.QUOTA_SALT}|${ip}|${day}`)}`;
     const result = await dailyAllowance(env.DB, key, day, limit, reserve);
     return result ? { ...result, limit, remaining: Math.max(0, limit - result.used) } : null;
   }

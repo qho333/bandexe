@@ -71,7 +71,7 @@ export async function signIn(credential: string) {
   saveName(firstName);
   if (data.unlockAll === true) setUnlockAll(true);
   update({ signedIn: true, firstName, revision: state.revision + 1 });
-  updateAllowance({ dailyLimit: DAILY_LIMITS.accountChecksPerDay });
+  updateAllowance({}); // accounts have no daily limit, so no count is shown
   notifyTabs();
   await refreshAccount();
 }

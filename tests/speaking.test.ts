@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { onRequest, SPEAK_LIMITS } from "../functions/api/speak/[[path]]";
 import { fakeD1 } from "./fake-d1";
+import { sqliteD1 } from "./sqlite-d1";
+import { signSession, upsertUser, userId, revokeSessions } from "../shared/accounts";
 
 const groq = (content: string) => new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200 });
 const call = (route: string, body: unknown, env: Record<string, unknown> = { GROQ_API_KEY: "test" }, headers: Record<string, string> = {}) =>
@@ -63,5 +65,18 @@ describe("speaking API", () => {
     for (let i = 0; i < SPEAK_LIMITS.mark; i++) expect((await call("mark", { answers }, env)).status).toBe(200);
     expect((await call("mark", { answers }, env)).status).toBe(429);
     expect((await call("mark", { answers }, env, { "CF-Connecting-IP": "198.51.100.9" })).status).toBe(200);
+  });
+
+  it("never limits signed-in accounts, but forged and signed-out cookies stay on the guest allowance", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => groq(JSON.stringify({ fc: 5, lr: 5, gra: 5, pron: 5 }))));
+    const db = sqliteD1(), env = { GROQ_API_KEY: "k", QUOTA_SALT: "salt", GOOGLE_CLIENT_ID: "fixture", DB: db };
+    const uid = await userId("salt", "speaker"), epoch = await upsertUser(db, uid, "2026-12-30");
+    const Cookie = "bx_session=" + await signSession(uid, "salt", Date.now(), epoch);
+    for (let i = 0; i < SPEAK_LIMITS.mark * 3; i++) expect((await call("mark", { answers }, env, { Cookie })).status).toBe(200);
+    const forged = { Cookie: "bx_session=" + await signSession(uid, "other", Date.now(), epoch) };
+    for (let i = 0; i < SPEAK_LIMITS.mark; i++) expect((await call("mark", { answers }, env, forged)).status).toBe(200);
+    expect((await call("mark", { answers }, env, forged)).status).toBe(429);
+    await revokeSessions(db, uid);
+    expect((await call("mark", { answers }, env, { Cookie })).status).toBe(429);
   });
 });

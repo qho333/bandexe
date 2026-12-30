@@ -2,7 +2,7 @@ import type { Catalogue } from "./en";
 
 export default {
   "Hi, student": "Chào bạn",
-  "10 free checks a day": "10 lượt chấm miễn phí mỗi ngày",
+  "No daily limit": "Không giới hạn mỗi ngày",
   "Working…": "Đang xử lý…",
   "Sign out": "Đăng xuất",
   "Delete my account": "Xóa tài khoản của tôi",
@@ -522,7 +522,7 @@ export default {
   "The Free checker sends writing to the site’s open-model providers. Your own Gemini key is an optional choice for adults.": "Trình chấm miễn phí gửi bài đến nhà cung cấp mô hình mở của trang. Người lớn có thể chọn dùng khóa Gemini riêng.",
   "Coming soon": "Sắp có",
   "You can practise without an account.": "Bạn có thể luyện tập không cần tài khoản.",
-  "Sign in to save your progress across devices and get 10 free checks a day (guests get 5). We store your scores and practice priorities — never your essays, name or email.": "Đăng nhập để lưu tiến độ trên nhiều thiết bị và có 10 lượt chấm miễn phí/ngày (khách có 5). Chúng tôi chỉ lưu điểm và ưu tiên luyện tập, không lưu bài viết, tên hay email.",
+  "Sign in to save your progress across devices and check as much as you like (guests get 5 a day). We store your scores and practice priorities — never your essays, name or email.": "Đăng nhập để lưu tiến độ trên nhiều thiết bị và chấm không giới hạn mỗi ngày (khách có 5 lượt/ngày). Chúng tôi chỉ lưu điểm và ưu tiên luyện tập, không lưu bài viết, tên hay email.",
   "Hi, {name}.": "Chào {name}.",
   "You’re signed in.": "Bạn đã đăng nhập.",
   "Continue to writing": "Tiếp tục viết",

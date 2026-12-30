@@ -2,7 +2,7 @@ import type { Catalogue } from "./en";
 
 export default {
   "Hi, student": "Olá, estudante",
-  "10 free checks a day": "10 avaliações grátis por dia",
+  "No daily limit": "Sem limite diário",
   "Working…": "Processando…",
   "Sign out": "Sair",
   "Delete my account": "Excluir minha conta",
@@ -522,7 +522,7 @@ export default {
   "The Free checker sends writing to the site’s open-model providers. Your own Gemini key is an optional choice for adults.": "O avaliador grátis envia o texto a provedores de modelos abertos. Adultos podem escolher a própria chave Gemini.",
   "Coming soon": "Em breve",
   "You can practise without an account.": "Você pode praticar sem conta.",
-  "Sign in to save your progress across devices and get 10 free checks a day (guests get 5). We store your scores and practice priorities — never your essays, name or email.": "Entre para salvar o progresso entre dispositivos e ter 10 avaliações grátis por dia (visitantes têm 5). Guardamos notas e prioridades, nunca textos, nome ou e-mail.",
+  "Sign in to save your progress across devices and check as much as you like (guests get 5 a day). We store your scores and practice priorities — never your essays, name or email.": "Entre para salvar o progresso entre dispositivos e avaliar sem limite diário (visitantes: 5 por dia). Guardamos notas e prioridades, nunca textos, nome ou e-mail.",
   "Hi, {name}.": "Olá, {name}.",
   "You’re signed in.": "Você entrou.",
   "Continue to writing": "Continuar escrevendo",

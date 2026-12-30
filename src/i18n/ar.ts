@@ -2,7 +2,7 @@ import type { Catalogue } from "./en";
 
 export default {
   "Hi, student": "مرحباً بك",
-  "10 free checks a day": "10 تقييماً مجانياً يومياً",
+  "No daily limit": "بلا حد يومي",
   "Working…": "جارٍ التنفيذ…",
   "Sign out": "تسجيل الخروج",
   "Delete my account": "حذف حسابي",
@@ -522,7 +522,7 @@ export default {
   "The Free checker sends writing to the site’s open-model providers. Your own Gemini key is an optional choice for adults.": "يرسل التقييم المجاني كتابتك إلى مزوّدي النماذج المفتوحة للموقع. للبالغين خيار مفتاح Gemini الخاص.",
   "Coming soon": "قريباً",
   "You can practise without an account.": "يمكنك التدريب دون حساب.",
-  "Sign in to save your progress across devices and get 10 free checks a day (guests get 5). We store your scores and practice priorities — never your essays, name or email.": "سجّل الدخول لحفظ تقدمك عبر الأجهزة و10 تقييماً مجانياً يومياً (5 للضيف). نحفظ الدرجات والأولويات، لا المقالات أو الاسم أو البريد.",
+  "Sign in to save your progress across devices and check as much as you like (guests get 5 a day). We store your scores and practice priorities — never your essays, name or email.": "سجّل الدخول لحفظ تقدمك عبر الأجهزة وللتقييم بلا حد يومي (للضيف 5 يومياً). نحفظ الدرجات والأولويات، لا المقالات أو الاسم أو البريد.",
   "Hi, {name}.": "مرحباً، {name}.",
   "You’re signed in.": "أنت مسجّل الدخول.",
   "Continue to writing": "المتابعة إلى الكتابة",

@@ -2,7 +2,7 @@ import type { Catalogue } from "./en";
 
 export default {
   "Hi, student": "こんにちは",
-  "10 free checks a day": "1日10回無料で添削",
+  "No daily limit": "1日の上限なし",
   "Working…": "処理中…",
   "Sign out": "ログアウト",
   "Delete my account": "アカウントを削除",
@@ -522,7 +522,7 @@ export default {
   "The Free checker sends writing to the site’s open-model providers. Your own Gemini key is an optional choice for adults.": "無料添削はサイトのオープンモデル提供先へ送信します。成人は自分のGeminiキーも選べます。",
   "Coming soon": "近日公開",
   "You can practise without an account.": "アカウントなしでも練習できます。",
-  "Sign in to save your progress across devices and get 10 free checks a day (guests get 5). We store your scores and practice priorities — never your essays, name or email.": "ログインで端末間の進捗保存と1日10回の無料添削（ゲスト5回）が使えます。保存するのはスコアと課題のみで、答案・名前・メールは保存しません。",
+  "Sign in to save your progress across devices and check as much as you like (guests get 5 a day). We store your scores and practice priorities — never your essays, name or email.": "ログインで端末間の進捗保存と1日の上限なしの無料添削（ゲストは1日5回）が使えます。保存するのはスコアと課題のみで、答案・名前・メールは保存しません。",
   "Hi, {name}.": "こんにちは、{name}さん。",
   "You’re signed in.": "ログイン済みです。",
   "Continue to writing": "ライティングへ進む",

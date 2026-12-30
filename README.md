@@ -32,7 +32,7 @@ Each model's raw bands are adjusted with a calibration fitted on **27 official I
 
 ## Free limits
 
-To keep the site free for everyone, each browser gets 10 essay checks and 40 helper uses per day (UTC). An optional Google sign-in raises this to 15 checks and 60 helper uses. Limits are stored only as salted daily hashes, never as your IP address or browser ID.
+To keep the site free for everyone, each browser gets 5 essay checks and 40 helper uses per day (UTC). An optional Google sign-in removes the daily limits, on writing and speaking; only the free AI services' own quotas remain. Guest limits are stored only as salted daily hashes, never as your IP address or browser ID.
 
 ## Privacy
 

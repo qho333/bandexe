@@ -1,6 +1,6 @@
 export const en = {
   "Hi, student": "Hi, student",
-  "10 free checks a day": "10 free checks a day",
+  "No daily limit": "No daily limit",
   "Working…": "Working…",
   "Sign out": "Sign out",
   "Delete my account": "Delete my account",
@@ -520,7 +520,7 @@ export const en = {
   "The Free checker sends writing to the site’s open-model providers. Your own Gemini key is an optional choice for adults.": "The Free checker sends writing to the site’s open-model providers. Your own Gemini key is an optional choice for adults.",
   "Coming soon": "Coming soon",
   "You can practise without an account.": "You can practise without an account.",
-  "Sign in to save your progress across devices and get 10 free checks a day (guests get 5). We store your scores and practice priorities — never your essays, name or email.": "Sign in to save your progress across devices and get 10 free checks a day (guests get 5). We store your scores and practice priorities — never your essays, name or email.",
+  "Sign in to save your progress across devices and check as much as you like (guests get 5 a day). We store your scores and practice priorities — never your essays, name or email.": "Sign in to save your progress across devices and check as much as you like (guests get 5 a day). We store your scores and practice priorities — never your essays, name or email.",
   "Hi, {name}.": "Hi, {name}.",
   "You’re signed in.": "You’re signed in.",
   "Continue to writing": "Continue to writing",

@@ -1,18 +1,20 @@
 // Speaking API on Cloudflare Pages: /api/speak/talk, /questions, /hear, /mark.
 // Same logic as the local prototype (shared/speaking.js). Each route has a per-connection daily allowance
-// (salted daily digest of the IP, like writing checks) so one visitor cannot use up the shared free Groq key.
+// (salted daily digest of the IP, like writing checks) so one guest cannot use up the shared free Groq key.
+// Signed-in accounts have no daily limit.
 import { PROMPTS, cleanHistory, talk, questions, hear, cleanAnswers, mark, setKeys } from "../../../shared/speaking.js";
 import { clientAddress } from "../../../shared/client-address";
 import { digest } from "../../../shared/traffic";
 import { dailyAllowance, type Database } from "../../../shared/storage.js";
+import { accountExists, readSession } from "../../../shared/accounts";
 import { geminiEligibility } from "../../../shared/eligibility.js";
 
 interface Context {
   request: Request & { cf?: { country?: string } };
-  env: { GROQ_API_KEY?: string; GEMINI_API_KEY?: string; QUOTA_SALT?: string; DB?: Database };
+  env: { GROQ_API_KEY?: string; GEMINI_API_KEY?: string; QUOTA_SALT?: string; GOOGLE_CLIENT_ID?: string; DB?: Database };
 }
 
-// Per connection per UTC day. A full mock test uses about 20 hear calls and 1 mark.
+// Guests, per connection per UTC day. A full mock test uses about 20 hear calls and 1 mark.
 export const SPEAK_LIMITS = { talk: 80, questions: 20, hear: 150, mark: 5 } as const;
 type Route = keyof typeof SPEAK_LIMITS;
 const MAX_JSON = { talk: 60_000, questions: 1_000, mark: 200_000 } as const;
@@ -22,9 +24,18 @@ const send = (status: number, body: unknown) => new Response(JSON.stringify(body
   status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin" },
 });
 
+async function signedIn(request: Request, env: Context["env"]) {
+  if (!env.DB || !env.GOOGLE_CLIENT_ID) return false;
+  try {
+    const session = await readSession(request, env.QUOTA_SALT);
+    return Boolean(session && await accountExists(env.DB, session.uid, session.epoch));
+  } catch { return false; } // account storage down: use the guest allowance
+}
+
 async function admit(request: Request, env: Context["env"], route: Route) {
   const ip = clientAddress(request.headers.get("CF-Connecting-IP"));
   if (!env.DB || !env.QUOTA_SALT || !ip) return true; // local runs without D1; production always has both
+  if (await signedIn(request, env)) return true;
   const day = new Date().toISOString().slice(0, 10);
   const r = await dailyAllowance(env.DB, `speak-${route}:${await digest(`${env.QUOTA_SALT}|${ip}|${day}`)}`, day, SPEAK_LIMITS[route], true);
   return r ? r.admitted : false; // storage error: refuse rather than spend the shared key
