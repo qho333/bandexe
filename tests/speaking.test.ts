@@ -10,6 +10,14 @@ const answers = [{ part: 2, q: "Describe a trip you enjoyed.", a: "I went to Hoi
 afterEach(() => vi.unstubAllGlobals());
 
 describe("speaking API", () => {
+  it("refuses other websites and routes that only exist on Object.prototype", async () => {
+    const env = { GROQ_API_KEY: "k" };
+    const from = (origin: string, route = "talk") => onRequest({ request: new Request(`https://x.test/api/speak/${route}`, { method: "POST", headers: { Origin: origin }, body: "{}" }), env } as never);
+    expect((await from("https://evil.test")).status).toBe(403);
+    expect((await from("null")).status).toBe(403);
+    expect((await from("https://x.test")).status).toBe(400); // own page: reaches normal validation
+    expect((await from("https://x.test", "constructor")).status).toBe(404);
+  });
   it("refuses unknown routes, GET and a missing key", async () => {
     expect((await call("nope", {})).status).toBe(404);
     expect((await onRequest({ request: new Request("https://x.test/api/speak/talk"), env: { GROQ_API_KEY: "k" } } as never)).status).toBe(404);

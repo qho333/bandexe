@@ -39,7 +39,10 @@ async function readBody(request: Request, max: number) {
 
 export async function onRequest({ request, env }: Context): Promise<Response> {
   const route = new URL(request.url).pathname.replace(/^\/api\/speak\//, "") as Route;
-  if (request.method !== "POST" || !(route in SPEAK_LIMITS)) return send(404, { error: "not_found" });
+  if (request.method !== "POST" || !Object.hasOwn(SPEAK_LIMITS, route)) return send(404, { error: "not_found" });
+  // Another website must not spend a visitor's daily allowance or the shared free keys.
+  const origin = request.headers.get("Origin");
+  if (origin !== null && origin !== new URL(request.url).origin) return send(403, { error: "csrf" });
   if (!env.GROQ_API_KEY) return send(503, { error: "Speaking is not set up on this server." });
   setKeys(env);
   try {
